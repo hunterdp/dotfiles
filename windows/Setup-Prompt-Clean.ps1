@@ -1,115 +1,137 @@
-<#
-.SYNOPSIS
-    Configures a Kali-style two-line prompt for PowerShell 5.1 and 7+.
-.DESCRIPTION
-    Creates a shared prompt configuration that works across both PowerShell versions:
-    - Box-drawing characters (┌, └)
-    - Color-coded Hostname (DarkMagenta) and Path (DarkCyan)
-    - UTF-8 encoding compliance
-    - Shared prompt stored in AppData\Local (not OneDrive synced)
-#>
+$ErrorActionPreference = 'Stop'
 
-# Paths
 $LocalAppData = [Environment]::GetFolderPath('LocalApplicationData')
 $DocumentsPath = [Environment]::GetFolderPath('MyDocuments')
 
-$SharedPromptDir = "$LocalAppData\PowerShellPrompt"
-$SharedPromptFile = "$SharedPromptDir\prompt.ps1"
+$SharedPromptDir = Join-Path $LocalAppData 'PowerShellPrompt'
+$SharedPromptFile = Join-Path $SharedPromptDir 'prompt.ps1'
 
-$PS5ProfilePath = "$DocumentsPath\WindowsPowerShell\Microsoft.PowerShell_profile.ps1"
-$PS7ProfilePath = "$DocumentsPath\PowerShell\Microsoft.PowerShell_profile.ps1"
+$PS5ProfilePath = Join-Path $DocumentsPath 'WindowsPowerShell\Microsoft.PowerShell_profile.ps1'
+$PS7ProfilePath = Join-Path $DocumentsPath 'PowerShell\Microsoft.PowerShell_profile.ps1'
 
-Write-Host "Configuring Kali-style prompt for PowerShell..." -ForegroundColor Cyan
-Write-Host "Shared prompt location: $SharedPromptDir" -ForegroundColor DarkGray
+$BlockStart = '# >>> PowerShellPrompt >>>'
+$BlockEnd = '# <<< PowerShellPrompt <<<'
+$LegacySourceLine = '. "' + $SharedPromptFile + '"'
 
-# Create shared prompt directory
-if (!(Test-Path $SharedPromptDir)) {
-    New-Item -ItemType Directory -Path $SharedPromptDir -Force | Out-Null
-    Write-Host "Created directory: $SharedPromptDir" -ForegroundColor DarkGray
-}
-
-# Create shared prompt function using Unicode escape sequences
 $PromptFunction = @'
-function prompt {
+function global:prompt {
     $topCorner = [char]0x250C + [char]0x2500 + [char]0x2500
     $bottomCorner = [char]0x2514 + [char]0x2500
 
     Write-Host $topCorner -NoNewline -ForegroundColor DarkCyan
-    Write-Host "$env:USERNAME" -NoNewline -ForegroundColor DarkMagenta
-    Write-Host "@($env:COMPUTERNAME) " -NoNewline -ForegroundColor DarkMagenta
-    Write-Host "$($PWD.Path)" -NoNewline -ForegroundColor DarkCyan
+    Write-Host $env:USERNAME -NoNewline -ForegroundColor DarkMagenta
+    Write-Host "@$env:COMPUTERNAME " -NoNewline -ForegroundColor DarkMagenta
+    Write-Host $PWD.Path -NoNewline -ForegroundColor DarkCyan
+
     return "`n$bottomCorner`$ "
 }
 '@
 
-# Write prompt file using .NET method for proper UTF-8 without BOM
-$utf8NoBom = New-Object System.Text.UTF8Encoding $false
-[System.IO.File]::WriteAllLines($SharedPromptFile, $PromptFunction.Split("`n"), $utf8NoBom)
-Write-Host "Created prompt file: $SharedPromptFile" -ForegroundColor Green
+$SourceBlock = @"
+$BlockStart
+`$promptScript = Join-Path `$env:LOCALAPPDATA 'PowerShellPrompt\prompt.ps1'
 
-# Dot-source line for profiles
-$SourceLine = ". `"$SharedPromptFile`""
+if (Test-Path -LiteralPath `$promptScript) {
+    . `$promptScript
+}
+$BlockEnd
+"@.Trim()
 
-# PowerShell 5.1 Profile
-Write-Host ""
-Write-Host "Configuring PowerShell 5.1 profile..." -ForegroundColor Cyan
-$PS5Dir = Split-Path $PS5ProfilePath -Parent
-if (!(Test-Path $PS5Dir)) {
-    New-Item -ItemType Directory -Path $PS5Dir -Force | Out-Null
+function Write-Utf8BomFile {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Path,
+
+        [Parameter(Mandatory = $true)]
+        [string]$Content
+    )
+
+    $parent = Split-Path -Path $Path -Parent
+
+    if (-not (Test-Path -LiteralPath $parent)) {
+        New-Item -ItemType Directory -Path $parent -Force | Out-Null
+    }
+
+    $utf8Bom = New-Object System.Text.UTF8Encoding($true)
+    [System.IO.File]::WriteAllText($Path, $Content, $utf8Bom)
 }
 
-if (Test-Path $PS5ProfilePath) {
-    $existingContent = Get-Content $PS5ProfilePath -Raw -ErrorAction SilentlyContinue
-    if ($existingContent -notmatch [regex]::Escape($SourceLine)) {
-        Add-Content -Path $PS5ProfilePath -Value "`n$SourceLine" -Encoding UTF8
-        Write-Host "Updated PowerShell 5.1 profile" -ForegroundColor Green
-    } else {
-        Write-Host "PowerShell 5.1 profile already configured" -ForegroundColor Yellow
+function Set-PromptProfile {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$ProfilePath
+    )
+
+    $profileDirectory = Split-Path -Path $ProfilePath -Parent
+
+    if (-not (Test-Path -LiteralPath $profileDirectory)) {
+        New-Item -ItemType Directory -Path $profileDirectory -Force | Out-Null
     }
-} else {
-    try {
-        $SourceLine | Out-File -FilePath $PS5ProfilePath -Encoding UTF8 -Force
-        Write-Host "Created PowerShell 5.1 profile" -ForegroundColor Green
-    } catch {
-        Write-Host "Warning: $_" -ForegroundColor Yellow
+
+    if (Test-Path -LiteralPath $ProfilePath) {
+        $existingContent = Get-Content -LiteralPath $ProfilePath -Raw
     }
+    else {
+        $existingContent = ''
+    }
+
+    $legacyPattern = '(?m)^' + [regex]::Escape($LegacySourceLine) + '\r?\n?'
+    $existingContent = [regex]::Replace(
+        $existingContent,
+        $legacyPattern,
+        ''
+    )
+
+    $managedBlockPattern = '(?ms)^# >>> PowerShellPrompt >>>.*?^# <<< PowerShellPrompt <<<\r?\n?'
+    $existingContent = [regex]::Replace(
+        $existingContent,
+        $managedBlockPattern,
+        ''
+    ).Trim()
+
+    if ([string]::IsNullOrWhiteSpace($existingContent)) {
+        $newContent = $SourceBlock + [Environment]::NewLine
+    }
+    else {
+        $newContent = $existingContent +
+            [Environment]::NewLine +
+            [Environment]::NewLine +
+            $SourceBlock +
+            [Environment]::NewLine
+    }
+
+    Write-Utf8BomFile -Path $ProfilePath -Content $newContent
+
+    Write-Host "Configured profile: $ProfilePath" -ForegroundColor Green
 }
 
-# PowerShell 7+ Profile
-Write-Host ""
-Write-Host "Configuring PowerShell 7+ profile..." -ForegroundColor Cyan
-$PS7Dir = Split-Path $PS7ProfilePath -Parent
-if (!(Test-Path $PS7Dir)) {
-    New-Item -ItemType Directory -Path $PS7Dir -Force | Out-Null
-}
+try {
+    Write-Host 'Configuring shared Kali-style PowerShell prompt...' -ForegroundColor Cyan
+    Write-Host "Prompt location: $SharedPromptFile" -ForegroundColor DarkGray
 
-if (Test-Path $PS7ProfilePath) {
-    $existingContent = Get-Content $PS7ProfilePath -Raw -ErrorAction SilentlyContinue
-    if ($existingContent -notmatch [regex]::Escape($SourceLine)) {
-        Add-Content -Path $PS7ProfilePath -Value "`n$SourceLine" -Encoding UTF8
-        Write-Host "Created PowerShell 7+ profile" -ForegroundColor Green
-    } else {
-        Write-Host "PowerShell 7+ profile already configured" -ForegroundColor Yellow
-    }
-} else {
-    try {
-        $SourceLine | Out-File -FilePath $PS7ProfilePath -Encoding UTF8 -Force
-        Write-Host "Created PowerShell 7+ profile" -ForegroundColor Green
-    } catch {
-        Write-Host "Warning: $_" -ForegroundColor Yellow
-    }
-}
+    New-Item -ItemType Directory -Path $SharedPromptDir -Force | Out-Null
 
-# Summary
-Write-Host ""
-Write-Host "========================================" -ForegroundColor Cyan
-Write-Host "Setup Complete!" -ForegroundColor Green
-Write-Host "========================================" -ForegroundColor Cyan
-Write-Host ""
-Write-Host "Shared prompt: $SharedPromptFile" -ForegroundColor White
-Write-Host "PS 5.1 profile: $PS5ProfilePath" -ForegroundColor White
-Write-Host "PS 7+ profile: $PS7ProfilePath" -ForegroundColor White
-Write-Host ""
-Write-Host "To activate now, run:" -ForegroundColor White
-Write-Host '  . $PROFILE' -ForegroundColor Gray
-Write-Host ""
+    Write-Utf8BomFile -Path $SharedPromptFile -Content $PromptFunction
+    Write-Host "Created prompt script: $SharedPromptFile" -ForegroundColor Green
+
+    Write-Host ''
+    Write-Host 'Configuring Windows PowerShell 5.1 profile...' -ForegroundColor Cyan
+    Set-PromptProfile -ProfilePath $PS5ProfilePath
+
+    Write-Host ''
+    Write-Host 'Configuring PowerShell 7+ profile...' -ForegroundColor Cyan
+    Set-PromptProfile -ProfilePath $PS7ProfilePath
+
+    Write-Host ''
+    Write-Host 'Setup complete.' -ForegroundColor Green
+    Write-Host "Shared prompt: $SharedPromptFile" -ForegroundColor White
+    Write-Host "Windows PowerShell profile: $PS5ProfilePath" -ForegroundColor White
+    Write-Host "PowerShell 7 profile: $PS7ProfilePath" -ForegroundColor White
+    Write-Host ''
+    Write-Host 'Close and reopen PowerShell, or reload the current profile with:' -ForegroundColor White
+    Write-Host '  . $PROFILE' -ForegroundColor Gray
+}
+catch {
+    Write-Host "Setup failed: $($_.Exception.Message)" -ForegroundColor Red
+    exit 1
+}
