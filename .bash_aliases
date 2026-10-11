@@ -41,3 +41,9 @@ function jlab-up {
 }
 
 
+
+# alias for running ollama in a container. Note that the ollama container must already be up
+alias ollama='docker exec -it ollama ollama'
+
+# alias for truenas mcp server
+alias tn-mcp='python3 "${DPHTECH_STACK_DIR:-$HOME/Development/dphtech-monitor-stack}/scripts/truenas_mcp_client.py"'

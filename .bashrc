@@ -8,6 +8,11 @@ case $- in
       *) return;;
 esac
 
+# Source global definitions on RHEL/CentOS/Fedora systems
+if [ -f /etc/bashrc ]; then
+    . /etc/bashrc
+fi
+
 # don't put duplicate lines or lines starting with space in the history.
 # See bash(1) for more options
 HISTCONTROL=ignoreboth
@@ -60,7 +65,7 @@ fi
 
 # Add the ~/.local/bin to path if it exists
 if [ -d $HOME/.local/bin ]; then
-  export PATH=/home/dph/.local/bin:$PATH
+  export PATH="$HOME/.local/bin:$PATH"
 fi
 
 ### ---------------------- Customize Packages -----------------------------------###
@@ -97,6 +102,11 @@ if [ -f ~/.bash_apikeys ]; then
     . ~/.bash_apikeys
 fi
 
+# Source host-local bash configuration if present
+if [ -f ~/.bash_local ]; then
+    . ~/.bash_local
+fi
+
 # Setup cargo if installed
 if [ -d $HOME/.cargo ]; then
   . "$HOME/.cargo/env"
@@ -129,17 +139,19 @@ fi
 ### ------------------------- End of Customize Packages -------------------- ###
 
 # >>> conda initialize >>>
-# !! Contents within this block are managed by 'conda init' !!
-__conda_setup="$('/opt/miniconda/bin/conda' 'shell.bash' 'hook' 2> /dev/null)"
-if [ $? -eq 0 ]; then
-    eval "$__conda_setup"
-else
-    if [ -f "/opt/miniconda/etc/profile.d/conda.sh" ]; then
-        . "/opt/miniconda/etc/profile.d/conda.sh"
+# !! Contents within this block are managed by conda init !!
+if [ -d "/opt/miniconda" ]; then
+    __conda_setup="$(/opt/miniconda/bin/conda shell.bash hook 2> /dev/null)"
+    if [ $? -eq 0 ]; then
+        eval "$__conda_setup"
     else
-        export PATH="/opt/miniconda/bin:$PATH"
+        if [ -f "/opt/miniconda/etc/profile.d/conda.sh" ]; then
+            . "/opt/miniconda/etc/profile.d/conda.sh"
+        else
+            export PATH="/opt/miniconda/bin:$PATH"
+        fi
     fi
+    unset __conda_setup
 fi
-unset __conda_setup
 # <<< conda initialize <<<
 

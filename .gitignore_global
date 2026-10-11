@@ -1,0 +1,58 @@
+# Virtual Environment
+.venv/
+venv/
+*.venv
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Ignore user configuration files (but not infrastructure configs)
+config.toml
+!config/
+config/*.local.*
+
+# Test-related
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE files
+.vscode/
+.idea/
+
+# Logs
+*.log
+
+# Code assist configurations
+.claude/.nfs*
+.claude/
+.claude/settings.local.json
+CLAUDE.md
+GEMINI.md
+.github/copilot-instructions.md
+
+# Never save the data
+data/*
+!data/sample-data/
+!data/sample-data/**
+
+# Watch for data files in the top level directory
+*.csv
+*.pdf
+*.xlsx
+
+site/
+.claude/settings.local.json
+
+# Development debug scripts
+check_db.py
+test_upload.py
+
+# User-specific benchmark config (like config.toml)
+config/benchmarks_config.toml
+
+# Claude Code local settings
+.claude/settings.local.json

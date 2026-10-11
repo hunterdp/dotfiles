@@ -8,7 +8,7 @@
 	defaultBranch = main
 [core]
 	# Sets the default text editor used by Git commands.
-	editor = vi --wait
+	editor = vim
 	# Excludes the .DS_Store file (common on macOS) from all projects.
 	excludesfile = ~/.gitignore_global
 
