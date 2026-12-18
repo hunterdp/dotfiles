@@ -28,6 +28,18 @@ HISTFILESIZE=2000
 # update the values of LINES and COLUMNS.
 shopt -s checkwinsize
 
+# Fall back to standard xterm if terminfo lacks *-256color (e.g., Tru64, older UNIX)
+if ! tput colors >/dev/null 2>&1; then
+    case "${TERM:-}" in
+        xterm*|screen*|tmux*) export TERM=xterm ;;
+    esac
+fi
+
+# Set a sane pager fallback on minimal UNIX systems without less
+if [ -z "${PAGER:-}" ] && ! command -v less >/dev/null 2>&1 && command -v more >/dev/null 2>&1; then
+    export PAGER=more
+fi
+
 # make less more friendly for non-text input files, see lesspipe(1)
 [ -x /usr/bin/lesspipe ] && eval "$(SHELL=/bin/sh lesspipe)"
 
@@ -64,7 +76,7 @@ if ! shopt -oq posix; then
 fi
 
 # Add the ~/.local/bin to path if it exists
-if [ -d $HOME/.local/bin ]; then
+if [ -d "$HOME/.local/bin" ]; then
   export PATH="$HOME/.local/bin:$PATH"
 fi
 
@@ -83,6 +95,11 @@ if [ -f ~/.bash_aliases ]; then
     . ~/.bash_aliases
 fi
 
+# Source private site-specific aliases if present (never commit to public dotfiles)
+if [ -f ~/.bash_aliases.private ]; then
+    . ~/.bash_aliases.private
+fi
+
 # If the mpich mount is mounted, then add it to the path
 # This means that the system can use the common mpich utility.
 if [ -d /net/mpich ]; then
@@ -92,7 +109,7 @@ fi
 # Add CUDA  paths if installed
 if [ -f /usr/local/cuda/bin/nvcc ]; then
   export PATH=/usr/local/cuda-12.2/bin${PATH:+:${PATH}}
-  export LD_LIBRARY_PATH=usr/local/cuda-12.3//lib64/${LD_LIBRARY_PATH:+${LD_LIBRARY_PATH}}
+  export LD_LIBRARY_PATH=/usr/local/cuda-12.3/lib64${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}
   export CUDA_HOME=/usr/local/cuda
   export LD_LIBRARY_PATH=/usr/local/cuda/lib64:$LD_LIBRARY_PATH
 fi
@@ -108,7 +125,7 @@ if [ -f ~/.bash_local ]; then
 fi
 
 # Setup cargo if installed
-if [ -d $HOME/.cargo ]; then
+if [ -d "$HOME/.cargo" ]; then
   . "$HOME/.cargo/env"
 # Add .cargo to $PATH\nexport PATH="~/.cargo/bin:$PATH"
 fi
@@ -119,7 +136,7 @@ if [ -f /home/linuxbrew/.linuxbrew/bin/brew ]; then
 fi
 
 # If KVM is installed, always connect to the system qemu vs user
-if command -v virsh &> /dev/null; then
+if command -v virsh >/dev/null 2>&1; then
     export PATH=$PATH:~/.local/bin
     export LIBVIRT_DEFAULT_URI=qemu:///system
 fi

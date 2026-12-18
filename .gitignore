@@ -16,7 +16,9 @@
 *.code-workspace
 
 
-# Ignore any API keys
+# Ignore any API keys, private aliases, and host-local overrides
 ./.bash_apikeys
+./.bash_aliases.private
+./.bash_local
 
 ./ssh_config

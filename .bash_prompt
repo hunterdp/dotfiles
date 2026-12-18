@@ -1,33 +1,60 @@
 #!/bin/bash
 
 # ----------------------------------------------------------------------
-# .bashrc_set_promt.sh
-#   A script to set a two-line bash prompt with colors.
+# .bash_prompt
+#   A portable two-line bash prompt with colors (UTF-8 and ASCII/C safe).
 # ----------------------------------------------------------------------
 
+# Fall back to standard xterm if terminfo lacks *-256color (e.g., Tru64)
+if ! tput colors >/dev/null 2>&1; then
+    case "${TERM:-}" in
+        xterm*|screen*|tmux*) export TERM=xterm ;;
+    esac
+fi
+
 # Detect colour capability and set colors accordingly
-if tput colors &>/dev/null && [ "$(tput colors)" -ge 8 ]; then
+if tput colors >/dev/null 2>&1 && [ "$(tput colors 2>/dev/null || echo 0)" -ge 8 ]; then
     # Use tput to fetch the proper SGR codes for the current TERM
     COLOR_USERHOST=$(tput setaf 6)   # cyan
     COLOR_CWD=$(tput setaf 3)        # yellow
     COLOR_PROMPT=$(tput setaf 5)     # magenta
     COLOR_RESET=$(tput sgr0)         # reset all attributes
 else
-    # No colour support – fall back to empty strings
+    # No colour support - fall back to empty strings
     COLOR_USERHOST=""
     COLOR_CWD=""
     COLOR_PROMPT=""
     COLOR_RESET=""
 fi
 
+# Use UTF-8 box-drawing characters only in UTF-8 locales (avoid mojibake
+# and Bash 3.2 prompt-width glitches in C/ISO-8859-1 locales and CDE dtterm)
+case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
+    *[Uu][Tt][Ff]-8*|*[Uu][Tt][Ff]8*)
+        _PROMPT_TOP="┌──"
+        _PROMPT_BOT="└─"
+        ;;
+    *)
+        _PROMPT_TOP="+--"
+        _PROMPT_BOT="|_"
+        ;;
+esac
+case "${TERM:-}" in
+    dtterm*|vt100*)
+        _PROMPT_TOP="+--"
+        _PROMPT_BOT="|_"
+        ;;
+esac
+
 # Build the two-line PS1 prompt:
-#   \u – username
-#   \h – hostname (up to the first dot)
-#   \w – current working directory, $HOME shown as ~
-#   \n – newline (creates the second line)
-#   \$ – $ for normal users, # for root
+#   \u - username
+#   \h - hostname (up to the first dot)
+#   \w - current working directory, $HOME shown as ~
+#   \n - newline (creates the second line)
+#   \$ - $ for normal users, # for root
 #
 # Color codes are wrapped in \[ and \] so bash knows they are non-printing.
-PS1="\[${COLOR_USERHOST}\]┌──(\u@\h)\[${COLOR_RESET}\]-\[${COLOR_CWD}\][\w]\[${COLOR_RESET}\]\n└─\[${COLOR_PROMPT}\]\$ \[${COLOR_RESET}\]"
+PS1="\[${COLOR_USERHOST}\]${_PROMPT_TOP}(\u@\h)\[${COLOR_RESET}\]-\[${COLOR_CWD}\][\w]\[${COLOR_RESET}\]\n${_PROMPT_BOT}\[${COLOR_PROMPT}\]\$ \[${COLOR_RESET}\]"
 
 export PS1
+unset _PROMPT_TOP _PROMPT_BOT
